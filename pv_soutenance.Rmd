@@ -1,0 +1,209 @@
+---
+lang: fr
+fontsize: 11pt
+geometry: margin=1.8cm
+header-includes:
+  - \renewcommand{\arraystretch}{1.5}
+
+output:
+  word_document:
+    toc: false
+    number_sections: false
+  pdf_document:
+    toc: false
+    number_sections: false
+    latex_engine: xelatex
+  html_document:
+    toc: false
+    df_print: paged
+
+params:
+  annee_universitaire: "2026-2027"
+  numero_ordre: ""
+  ufr: "UFR SCIENCES BIOLOGIQUES"
+
+  nom: ""
+  prenoms: ""
+  matricule: ""
+  date_naissance: ""
+  lieu_naissance: ""
+  departement: ""
+  master: ""
+  theme_memoire: ""
+  lieu_stage: ""
+
+  note_stage: 0
+  note_soutenance: 0
+  moyenne_s1: 0
+  moyenne_s2: 0
+  moyenne_s3: 0
+
+  date_soutenance: ""
+  president: ""
+  superviseur: ""
+  co_encadrant: ""
+  examinateur: ""
+
+  afficher_signatures: true
+  logo_upgc: "images/logo_upgc.png"
+  logo_ufr: "images/logo_droite.png"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE, warning = FALSE, message = FALSE)
+
+# ==================================
+# 1. VERIFICATION DES NOTES
+# ==================================
+notes <- c(params$note_stage, params$note_soutenance,
+           params$moyenne_s1, params$moyenne_s2, params$moyenne_s3)
+
+if (any(!is.finite(notes))) stop("Erreur : toutes les notes doivent être numériques.")
+
+if (params$note_stage < 0 || params$note_stage > 20 ||
+    params$note_soutenance < 0 || params$note_soutenance > 40 ||
+    any(c(params$moyenne_s1, params$moyenne_s2, params$moyenne_s3) < 0) ||
+    any(c(params$moyenne_s1, params$moyenne_s2, params$moyenne_s3) > 20)) {
+  stop("Notes invalides : vérifiez les barèmes.")
+}
+
+# ==================================
+# 2. CALCULS AUTOMATIQUES
+# ==================================
+TSS <- params$note_stage + params$note_soutenance          # /60
+MSS <- TSS / 3                                             # /20
+MT  <- params$moyenne_s1 + params$moyenne_s2 + params$moyenne_s3  # /60
+MD  <- (MT + MSS) / 4                                      # /20
+
+# ==================================
+# 3. OUTILS DE MISE EN FORME
+# ==================================
+fmt <- function(x) format(round(x, 2), nsmall = 2, decimal.mark = ",", trim = TRUE)
+
+# Champ vide -> pointillés (comme sur le formulaire papier)
+val <- function(x, n = 40) if (is.null(x) || !nzchar(x)) strrep(".", n) else x
+
+mention_auto <- if (MD >= 16) "TRÈS BIEN" else if (MD >= 14) "BIEN" else
+  if (MD >= 12) "ASSEZ BIEN" else if (MD >= 10) "PASSABLE" else "NON ADMIS"
+
+naissance <- paste0(val(params$date_naissance, 12), "  à  ", val(params$lieu_naissance, 20))
+
+# Tableau Markdown à une colonne, texte centré (titres et pied de page Word/HTML)
+centre <- function(...) {
+  l <- c(...)
+  paste0("| ", l[1], " |\n|:---:|\n",
+         paste0("| ", l[-1], " |\n", collapse = ""), "\n")
+}
+
+# ==================================
+# 4. VERIFICATION DES LOGOS + FORMAT
+# ==================================
+if (!all(file.exists(c(params$logo_upgc, params$logo_ufr)))) {
+  stop("Erreur : vérifiez les fichiers logo_upgc.png et logo_droite.png dans le dossier images.")
+}
+is_pdf <- knitr::is_latex_output()
+```
+
+```{r entete, results='asis'}
+# ==================================
+# ENTÊTE : PDF (LaTeX) / Word + HTML (tableau Markdown)
+# ==================================
+if (is_pdf) {
+
+  cat(sprintf(r"---(
+\thispagestyle{empty}
+\noindent
+\begin{minipage}[t]{0.47\textwidth}
+\centering
+{\scriptsize\bfseries MINISTÈRE DE L'ENSEIGNEMENT SUPÉRIEUR\\ET DE LA RECHERCHE SCIENTIFIQUE\par}
+\vspace{0.3cm}
+\includegraphics[width=2.8cm]{%1$s}\par
+\vspace{0.2cm}
+{\scriptsize\bfseries UNIVERSITÉ PELEFORO GON COULIBALY\\BP 1328 Korhogo\par}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.47\textwidth}
+\centering
+{\scriptsize\bfseries UNITÉ DE FORMATION ET DE RECHERCHE\\DES SCIENCES BIOLOGIQUES\par}
+\vspace{0.3cm}
+\includegraphics[width=3.4cm]{%2$s}\par
+\end{minipage}
+
+\vspace{0.6cm}
+\noindent\textbf{N° d'ordre :} %3$s \hfill \textbf{Année universitaire :} %4$s\par
+
+\vspace{0.8cm}
+\begin{center}
+{\Large\bfseries RAPPORT DE DÉLIBÉRATION MASTER\par}
+\vspace{2mm}
+{\large\bfseries %5$s\par}
+\end{center}
+\vspace{0.3cm}
+)---",
+    params$logo_upgc, params$logo_ufr,
+    val(params$numero_ordre, 20), params$annee_universitaire, params$ufr))
+
+} else {
+
+  cat(
+    "| **MINISTÈRE DE L'ENSEIGNEMENT SUPÉRIEUR ET DE LA RECHERCHE SCIENTIFIQUE** | **UNITÉ DE FORMATION ET DE RECHERCHE DES SCIENCES BIOLOGIQUES** |\n",
+    "|:---:|:---:|\n",
+    "| ![](", params$logo_upgc, "){width=2.8cm} | ![](", params$logo_ufr, "){width=3.4cm} |\n",
+    "| **UNIVERSITÉ PELEFORO GON COULIBALY** | |\n",
+    "| **BP 1328 Korhogo** | |\n\n",
+    "**N° d'ordre :** ", val(params$numero_ordre, 20), "\n\n",
+    "**Année universitaire :** ", params$annee_universitaire, "\n\n",
+    centre("**RAPPORT DE DÉLIBÉRATION MASTER**", paste0("**", params$ufr, "**")),
+    sep = ""
+  )
+}
+```
+
+| **ÉTUDIANT** | |
+|:-----------------------------|:--------------------------------------------------|
+| **Nom :** | `r val(params$nom)` |
+| **Prénom(s) :** | `r val(params$prenoms)` |
+| **N° CE / Matricule :** | `r val(params$matricule, 25)` |
+| **Date et lieu de naissance :** | `r naissance` |
+| **Département :** | `r val(params$departement)` |
+| **Master de :** | `r val(params$master)` |
+| **Thème du mémoire :** | `r val(params$theme_memoire, 60)` |
+| **Lieu de stage :** | `r val(params$lieu_stage)` |
+
+&nbsp;
+
+| Désignation | Note obtenue | Barème |
+|:------------------------------------------------|-----------:|-------:|
+| 1. Note de stage (note du maître de stage) | `r fmt(params$note_stage)` | /20 |
+| 2. Note de la soutenance (note des membres du jury) | `r fmt(params$note_soutenance)` | /40 |
+| **Total stage + soutenance (TSS)** | **`r fmt(TSS)`** | **/60** |
+| ***Moyenne (stage + soutenance) (MSS)*** | ***`r fmt(MSS)`*** | ***/20*** |
+| **RÉCAPITULATIF** | | |
+| Moyenne S1 Master 1 (MS1) | `r fmt(params$moyenne_s1)` | /20 |
+| Moyenne S2 Master 1 (MS2) | `r fmt(params$moyenne_s2)` | /20 |
+| Moyenne S3 Master 2 (MS3) | `r fmt(params$moyenne_s3)` | /20 |
+| Moyenne théorique (MT) : (MS1 + MS2 + MS3) | `r fmt(MT)` | /60 |
+| ***MOYENNE DÉLIBÉRATIVE : (MT + MSS) / 4*** | ***`r fmt(MD)`*** | ***/20*** |
+| ***MENTION*** | ***`r mention_auto`*** | |
+
+&nbsp;
+
+**Membres du jury** — **Date de la soutenance :** `r val(params$date_soutenance, 20)`
+
+| Fonction | Nom et prénom(s) |
+|:-----------------------------|:--------------------------------------------------|
+| **Président :** | `r val(params$president)` |
+| **Superviseur :** | `r val(params$superviseur)` |
+| **Co-encadrant :** | `r val(params$co_encadrant)` |
+| **Examinateur / Instructeur :** | `r val(params$examinateur)` |
+
+```{r signatures, results='asis'}
+if (isTRUE(params$afficher_signatures)) {
+  cat("\n&nbsp;\n\n",
+      "| Signature du président | Signature du superviseur | Signature de l'étudiant |\n",
+      "|:---:|:---:|:---:|\n",
+      "| &nbsp; | &nbsp; | &nbsp; |\n",
+      "| &nbsp; | &nbsp; | &nbsp; |\n\n", sep = "")
+}
+```
+
+install.packages("magick")

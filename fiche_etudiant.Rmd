@@ -1,0 +1,99 @@
+---
+title: "FICHE D'IDENTIFICATION DE L'ÉTUDIANT"
+subtitle: "Université Peleforo Gon Coulibaly — UFR Sciences Biologiques"
+lang: fr
+date: "`r format(Sys.Date(), '%d/%m/%Y')`"
+output:
+  html_document:
+    theme: flatly
+    toc: false
+    df_print: paged
+  pdf_document:
+    latex_engine: xelatex
+params:
+  nom_prenoms:  "NOM Prénoms"
+  niveau_etude: "Licence 3"
+  option:       "Biochimie-Génétique"
+  numero_carte: "CI0000000000"
+  email:        "prenom.nom@exemple.com"
+  telephone:    "+225 00 00 00 00 00"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE, warning = FALSE, message = FALSE)
+
+# Packages
+library(knitr)
+library(kableExtra)
+
+# Fonction de contrôle de validité de l'adresse email
+email_valide <- function(x) {
+  grepl("^[[:alnum:]._-]+@[[:alnum:].-]+\\.[[:alpha:]]{2,}$", x)
+}
+
+# Fonction de remplacement des valeurs vides
+ou_tiret <- function(x) {
+  ifelse(is.null(x) || is.na(x) || trimws(x) == "", "—", x)
+}
+
+if (!email_valide(params$email)) {
+  warning("L'adresse email renseignée semble invalide : ", params$email)
+}
+```
+
+# Établissement
+
+**MINISTÈRE DE L'ENSEIGNEMENT SUPÉRIEUR ET DE LA RECHERCHE SCIENTIFIQUE**  
+**UNIVERSITÉ PELEFORO GON COULIBALY** — BP 1328 Korhogo  
+**UNITÉ DE FORMATION ET DE RECHERCHE (UFR) SCIENCES BIOLOGIQUES**
+
+---
+
+# Étudiant
+
+```{r fiche-etudiant}
+fiche <- data.frame(
+  Rubrique = c(
+    "Nom et prénoms",
+    "Niveau d'étude",
+    "Option",
+    "Numéro de carte d'étudiant",
+    "Email",
+    "Téléphone"
+  ),
+  Information = c(
+    ou_tiret(params$nom_prenoms),
+    ou_tiret(params$niveau_etude),
+    ou_tiret(params$option),
+    ou_tiret(params$numero_carte),
+    ou_tiret(params$email),
+    ou_tiret(params$telephone)
+  ),
+  stringsAsFactors = FALSE
+)
+
+kable(fiche,
+      col.names = c("Rubrique", "Information"),
+      align     = c("l", "l"),
+      booktabs  = TRUE) |>
+  kable_styling(full_width = TRUE,
+                bootstrap_options = c("striped", "hover", "bordered"),
+                latex_options = c("hold_position")) |>
+  column_spec(1, bold = TRUE, width = "6cm") |>
+  row_spec(0, bold = TRUE, color = "white", background = "#2C3E50")
+```
+
+<br>
+
+*Document généré le `r format(Sys.time(), "%d/%m/%Y à %H:%M")`.*
+rmarkdown::render(
+  "fiche_etudiant.Rmd",
+  params = list(
+    nom_prenoms  = "KONÉ Awa",
+    niveau_etude = "Master 1",
+    option       = "Microbiologie",
+    numero_carte = "CI0123456789",
+    email        = "awa.kone@exemple.com",
+    telephone    = "+225 07 00 00 00 00"
+  )
+)
