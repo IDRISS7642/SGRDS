@@ -1,0 +1,370 @@
+---
+lang: fr
+fontsize: 10pt
+geometry: a4paper,margin=1.5cm
+
+header-includes:
+  - \usepackage{array,tabularx,colortbl}
+  - \pagestyle{empty}
+  - \setlength{\parindent}{0pt}
+  - \setlength{\parskip}{0pt}
+
+output:
+  html_document:
+    toc: false
+  word_document:
+    toc: false
+    number_sections: false
+    reference_docx: reference_compact.docx
+  pdf_document:
+    toc: false
+    number_sections: false
+    latex_engine: xelatex
+
+params:
+  annee_universitaire: "2026-2027"
+  numero_ordre: ""
+  ufr: "UFR SCIENCES BIOLOGIQUES"
+
+  nom: ""
+  prenoms: ""
+  matricule: ""
+  date_naissance: ""
+  lieu_naissance: ""
+  departement: ""
+  master: ""
+  theme_memoire: ""
+  lieu_stage: ""
+
+  note_stage: 0
+  note_soutenance: 0
+  moyenne_s1: 0
+  moyenne_s2: 0
+  moyenne_s3: 0
+
+  date_soutenance: ""
+  president: ""
+  superviseur: ""
+  co_encadrant: ""
+  examinateur: ""
+
+  afficher_signatures: true
+  logo_upgc: "images/logo_upgc.png"
+  logo_ufr: "images/logo_droite.png"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE, warning = FALSE, message = FALSE)
+
+# ==================================
+# 1. VERIFICATION DES NOTES
+# ==================================
+notes <- c(params$note_stage, params$note_soutenance,
+           params$moyenne_s1, params$moyenne_s2, params$moyenne_s3)
+
+if (any(!is.finite(notes))) stop("Erreur : toutes les notes doivent être numériques.")
+
+if (params$note_stage < 0 || params$note_stage > 20 ||
+    params$note_soutenance < 0 || params$note_soutenance > 40 ||
+    any(c(params$moyenne_s1, params$moyenne_s2, params$moyenne_s3) < 0) ||
+    any(c(params$moyenne_s1, params$moyenne_s2, params$moyenne_s3) > 20)) {
+  stop("Notes invalides : vérifiez les barèmes.")
+}
+
+# ==================================
+# 2. CALCULS AUTOMATIQUES
+# ==================================
+TSS <- params$note_stage + params$note_soutenance                 # /60
+MSS <- TSS / 3                                                    # /20
+MT  <- params$moyenne_s1 + params$moyenne_s2 + params$moyenne_s3  # /60
+MD  <- (MT + MSS) / 4                                             # /20
+
+mention_auto <- if (MD >= 16) {
+  "TRÈS BIEN"
+} else if (MD >= 14) {
+  "BIEN"
+} else if (MD >= 12) {
+  "ASSEZ BIEN"
+} else if (MD >= 10) {
+  "PASSABLE"
+} else {
+  "NON ADMIS"
+}
+
+# ==================================
+# 3. OUTILS DE MISE EN FORME
+# ==================================
+fmt <- function(x) format(round(x, 2), nsmall = 2, decimal.mark = ",", trim = TRUE)
+
+vide <- function(x) is.null(x) || length(x) == 0 || is.na(x) || !nzchar(trimws(x))
+
+# Word / HTML : champ vide -> pointillés
+val <- function(x, n = 40) if (vide(x)) strrep(".", n) else x
+
+# PDF : échappement LaTeX + champ vide -> \dotfill (pointillés qui remplissent la cellule)
+tex_esc <- function(x) gsub("([&%$#_{}])", "\\\\\\1", x)
+tv <- function(x) if (vide(x)) "\\dotfill" else tex_esc(x)
+tv_court <- function(x, n = 20) if (vide(x)) strrep(".", n) else tex_esc(x)
+
+naissance_tex <- if (vide(params$date_naissance) && vide(params$lieu_naissance)) {
+  "\\dotfill"
+} else {
+  tex_esc(paste0(ifelse(vide(params$date_naissance), "......", params$date_naissance),
+                 "  à  ",
+                 ifelse(vide(params$lieu_naissance), "......", params$lieu_naissance)))
+}
+naissance_md <- paste0(val(params$date_naissance, 12), "  à  ", val(params$lieu_naissance, 20))
+
+# ==================================
+# 4. LOGOS (ne bloquent jamais la compilation)
+# ==================================
+type_image <- function(f) {
+  b <- readBin(f, "raw", 8)
+  if (length(b) >= 4 && identical(b[1:4], as.raw(c(0x89, 0x50, 0x4E, 0x47)))) return("png")
+  if (length(b) >= 3 && identical(b[1:3], as.raw(c(0xFF, 0xD8, 0xFF))))       return("jpg")
+  if (length(b) >= 4 && identical(b[1:4], as.raw(c(0x25, 0x50, 0x44, 0x46)))) return("pdf")
+  "inconnu"
+}
+
+# Renvoie un chemin d'image utilisable, ou NULL (le logo est alors simplement omis)
+logo_valide <- function(f) {
+  if (!file.exists(f)) {
+    message("ATTENTION : logo introuvable : ", f, " (logo omis)")
+    return(NULL)
+  }
+  if (type_image(f) != "inconnu") return(f)
+  sortie <- sub("\\.[^.]*$", "_converti.png", f)
+  ok <- requireNamespace("magick", quietly = TRUE) &&
+    !inherits(try(magick::image_write(magick::image_read(f), path = sortie, format = "png"),
+                  silent = TRUE), "try-error")
+  if (ok) return(sortie)
+  message("ATTENTION : '", f, "' n'est pas une vraie image PNG/JPG (logo omis). ",
+          "Réenregistrez-la en PNG (Paint > Enregistrer sous) ou installez 'magick'.")
+  NULL
+}
+logo1 <- logo_valide(params$logo_upgc)
+logo2 <- logo_valide(params$logo_ufr)
+
+img_tex <- function(f, h = "2cm") {
+  if (is.null(f)) "\\rule{0pt}{2cm}\\par\n" else paste0("\\includegraphics[height=", h, "]{", f, "}\\par\n")
+}
+img_md <- function(f) if (is.null(f)) "" else paste0("![](", f, "){height=1.8cm}")
+
+is_pdf <- knitr::is_latex_output()
+
+# ==================================
+# 5. WORD : modèle compact (A4, marges étroites, 10 pt, 0 espacement) => 1 seule page
+#    Créé ici, avant l'appel de pandoc. Aucun fichier externe nécessaire.
+# ==================================
+creer_modele_word <- function(sortie = "reference_compact.docx") {
+  signaler <- function(...) write(paste0("[Modèle Word] ", ...), stderr())
+
+  # 1. Modèle Word de base produit par pandoc lui-même (méthode fiable sous RStudio)
+  tmp  <- normalizePath(tempfile("ref_"), winslash = "/", mustWork = FALSE)
+  dir.create(tmp, recursive = TRUE)
+  md   <- file.path(tmp, "x.md");     writeLines("x", md)
+  base <- file.path(tmp, "base.docx")
+  rmarkdown::pandoc_convert(md, to = "docx", output = base, wd = tmp)
+  if (!file.exists(base)) stop("Impossible de créer le modèle Word de base avec pandoc.")
+
+  # 2. Version compacte : A4, marges étroites, 10 pt, espacements nuls
+  compact_ok <- tryCatch({
+    ex <- file.path(tmp, "x"); dir.create(ex)
+    utils::unzip(base, exdir = ex)
+
+    lire   <- function(f) paste(readLines(f, warn = FALSE, encoding = "UTF-8"), collapse = "\n")
+    ecrire <- function(x, f) writeLines(x, f, useBytes = TRUE)
+
+    f_st <- file.path(ex, "word", "styles.xml")
+    st <- lire(f_st)
+    st <- gsub('<w:sz w:val="[0-9]+"\\s*/>',   '<w:sz w:val="20"/>',   st)
+    st <- gsub('<w:szCs w:val="[0-9]+"\\s*/>', '<w:szCs w:val="20"/>', st)
+    st <- gsub('w:before="[0-9]+"', 'w:before="0"', st)
+    st <- gsub('w:after="[0-9]+"',  'w:after="0"',  st)
+    ecrire(st, f_st)
+
+    f_dc <- file.path(ex, "word", "document.xml")
+    dc <- lire(f_dc)
+    dc <- gsub('<w:pgSz[^>]*/>', '<w:pgSz w:w="11906" w:h="16838"/>', dc)
+    dc <- gsub('<w:pgMar[^>]*/>',
+               '<w:pgMar w:top="680" w:right="737" w:bottom="680" w:left="737" w:header="0" w:footer="0" w:gutter="0"/>', dc)
+    ecrire(dc, f_dc)
+
+    if (!requireNamespace("zip", quietly = TRUE)) {
+      signaler("installation du paquet 'zip' ...")
+      try(utils::install.packages("zip", quiet = TRUE), silent = TRUE)
+    }
+    fichiers <- list.files(ex, recursive = TRUE, all.files = TRUE)
+    fichiers <- c("[Content_Types].xml", setdiff(fichiers, "[Content_Types].xml"))
+    compact <- file.path(tmp, "compact.docx")
+    if (requireNamespace("zip", quietly = TRUE)) {
+      zip::zipr(compact, fichiers, root = ex)
+    } else {
+      ancien <- setwd(ex); on.exit(setwd(ancien), add = TRUE)
+      utils::zip(compact, fichiers, flags = "-r9Xq")
+    }
+    if (!file.exists(compact)) stop("zip indisponible")
+    file.copy(compact, sortie, overwrite = TRUE)
+  }, error = function(e) {
+    signaler("modèle compact impossible (", conditionMessage(e),
+             "). Utilisation du modèle par défaut : la fiche peut dépasser 1 page. ",
+             "Faites install.packages('zip') puis relancez.")
+    FALSE
+  })
+
+  # 3. Filet de sécurité : le fichier doit exister pour que pandoc ne plante pas
+  if (!isTRUE(compact_ok) || !file.exists(sortie)) file.copy(base, sortie, overwrite = TRUE)
+  if (!file.exists(sortie)) stop("Impossible de créer '", sortie, "' dans le dossier : ", getwd())
+  invisible(TRUE)
+}
+
+if (!is_pdf) creer_modele_word()
+```
+
+```{r rapport, results='asis'}
+if (is_pdf) {
+
+  # =====================================================
+  # PDF : tout en LaTeX natif (tableaux tabularx), 1 page A4
+  # =====================================================
+  L <- function(...) cat(..., sep = "")
+  ligne  <- function(a, b) paste0("\\textbf{", a, "} & ", b, " \\\\ \\hline\n")
+  note3  <- function(a, b, c, gras = FALSE) {
+    if (gras) paste0("\\textbf{", a, "} & \\textbf{", b, "} & \\textbf{", c, "} \\\\ \\hline\n")
+    else paste0(a, " & ", b, " & ", c, " \\\\ \\hline\n")
+  }
+
+  # ---- Entête ----
+  L("\\small\\renewcommand{\\arraystretch}{1.35}\n",
+    "\\noindent\n",
+    "\\begin{minipage}[t]{0.47\\textwidth}\\centering\n",
+    "{\\scriptsize\\bfseries MINISTÈRE DE L'ENSEIGNEMENT SUPÉRIEUR\\\\ET DE LA RECHERCHE SCIENTIFIQUE\\par}\n",
+    "\\vspace{0.2cm}\n",
+    img_tex(logo1),
+    "\\vspace{0.1cm}\n",
+    "{\\scriptsize\\bfseries UNIVERSITÉ PELEFORO GON COULIBALY\\\\BP 1328 Korhogo\\par}\n",
+    "\\end{minipage}\\hfill\n",
+    "\\begin{minipage}[t]{0.47\\textwidth}\\centering\n",
+    "{\\scriptsize\\bfseries UNITÉ DE FORMATION ET DE RECHERCHE\\\\DES SCIENCES BIOLOGIQUES\\par}\n",
+    "\\vspace{0.2cm}\n",
+    img_tex(logo2),
+    "\\end{minipage}\n\n",
+    "\\vspace{0.4cm}\n",
+    "\\noindent\\textbf{N° d'ordre :} ", tv_court(params$numero_ordre),
+    " \\hfill \\textbf{Année universitaire :} ", tex_esc(params$annee_universitaire), "\n\n",
+    "\\vspace{0.3cm}\n",
+    "\\begin{center}\n",
+    "{\\Large\\bfseries RAPPORT DE DÉLIBÉRATION MASTER\\par}\n",
+    "\\vspace{1mm}\n",
+    "{\\large\\bfseries ", tex_esc(params$ufr), "\\par}\n",
+    "\\end{center}\n",
+    "\\vspace{0.2cm}\n\n")
+
+  # ---- Étudiant ----
+  L("\\noindent\\begin{tabularx}{\\textwidth}{|p{5.2cm}|X|}\n\\hline\n",
+    "\\rowcolor[gray]{0.88}\\multicolumn{2}{|c|}{\\textbf{ÉTUDIANT}} \\\\ \\hline\n",
+    ligne("Nom :",                     tv(params$nom)),
+    ligne("Prénom(s) :",               tv(params$prenoms)),
+    ligne("N° CE / Matricule :",       tv(params$matricule)),
+    ligne("Date et lieu de naissance :", naissance_tex),
+    ligne("Département :",             tv(params$departement)),
+    ligne("Master de :",               tv(params$master)),
+    ligne("Thème du mémoire :",        tv(params$theme_memoire)),
+    ligne("Lieu de stage :",           tv(params$lieu_stage)),
+    "\\end{tabularx}\n\n\\vspace{0.4cm}\n\n")
+
+  # ---- Notes ----
+  L("\\noindent\\begin{tabularx}{\\textwidth}",
+    "{|>{\\raggedright\\arraybackslash}X|>{\\centering\\arraybackslash}p{2.6cm}|>{\\centering\\arraybackslash}p{1.8cm}|}\n\\hline\n",
+    "\\rowcolor[gray]{0.88}", note3("Désignation", "Note obtenue", "Barème", TRUE),
+    note3("1. Note de stage (note du maître de stage)",        fmt(params$note_stage),      "/20"),
+    note3("2. Note de la soutenance (note des membres du jury)", fmt(params$note_soutenance), "/40"),
+    note3("Total stage + soutenance (TSS)",                    fmt(TSS), "/60", TRUE),
+    note3("\\textit{Moyenne (stage + soutenance) (MSS)}",      paste0("\\textit{", fmt(MSS), "}"), "\\textit{/20}", TRUE),
+    "\\rowcolor[gray]{0.88}\\multicolumn{3}{|c|}{\\textbf{RÉCAPITULATIF}} \\\\ \\hline\n",
+    note3("Moyenne S1 Master 1 (MS1)", fmt(params$moyenne_s1), "/20"),
+    note3("Moyenne S2 Master 1 (MS2)", fmt(params$moyenne_s2), "/20"),
+    note3("Moyenne S3 Master 2 (MS3)", fmt(params$moyenne_s3), "/20"),
+    note3("Moyenne théorique (MT) : (MS1 + MS2 + MS3)", fmt(MT), "/60"),
+    "\\rowcolor[gray]{0.94}", note3("MOYENNE DÉLIBÉRATIVE : (MT + MSS) / 4", fmt(MD), "/20", TRUE),
+    "\\rowcolor[gray]{0.94}", note3("MENTION", mention_auto, "", TRUE),
+    "\\end{tabularx}\n\n\\vspace{0.4cm}\n\n")
+
+  # ---- Jury ----
+  L("\\noindent\\textbf{Membres du jury} \\hfill \\textbf{Date de la soutenance :} ",
+    tv_court(params$date_soutenance), "\n\n\\vspace{0.15cm}\n\n",
+    "\\noindent\\begin{tabularx}{\\textwidth}{|p{5.2cm}|X|}\n\\hline\n",
+    "\\rowcolor[gray]{0.88}\\textbf{Fonction} & \\textbf{Nom et prénom(s)} \\\\ \\hline\n",
+    ligne("Président :",                   tv(params$president)),
+    ligne("Superviseur :",                 tv(params$superviseur)),
+    ligne("Co-encadrant :",                tv(params$co_encadrant)),
+    ligne("Examinateur / Instructeur :",   tv(params$examinateur)),
+    "\\end{tabularx}\n\n")
+
+  # ---- Signatures ----
+  if (isTRUE(params$afficher_signatures)) {
+    L("\\vspace{0.4cm}\n\n",
+      "\\noindent\\begin{tabularx}{\\textwidth}{|*{3}{>{\\centering\\arraybackslash}X|}}\n\\hline\n",
+      "\\textbf{Signature du président} & \\textbf{Signature du superviseur} & \\textbf{Signature de l'étudiant} \\\\ \\hline\n",
+      "\\rule{0pt}{2.2cm} & & \\\\ \\hline\n",
+      "\\end{tabularx}\n\n")
+  }
+
+} else {
+
+  # =====================================================
+  # WORD / HTML : tableaux Markdown compacts (1 page)
+  # =====================================================
+  r2 <- function(a, b) paste0("| **", a, "** | ", b, " |\n")
+
+  cat(
+    "| **MINISTÈRE DE L'ENSEIGNEMENT SUPÉRIEUR ET DE LA RECHERCHE SCIENTIFIQUE** | **UNITÉ DE FORMATION ET DE RECHERCHE DES SCIENCES BIOLOGIQUES** |\n",
+    "|:---:|:---:|\n",
+    "| ", img_md(logo1), " | ", img_md(logo2), " |\n",
+    "| **UNIVERSITÉ PELEFORO GON COULIBALY — BP 1328 Korhogo** | |\n\n",
+    "**N° d'ordre :** ", val(params$numero_ordre, 20),
+    "     —     **Année universitaire :** ", params$annee_universitaire, "\n\n",
+    "| **RAPPORT DE DÉLIBÉRATION MASTER** |\n|:---:|\n| **", params$ufr, "** |\n\n",
+
+    "| **ÉTUDIANT** | |\n|:-----------------------------|:--------------------------------------------------|\n",
+    r2("Nom :", val(params$nom)),
+    r2("Prénom(s) :", val(params$prenoms)),
+    r2("N° CE / Matricule :", val(params$matricule, 25)),
+    r2("Date et lieu de naissance :", naissance_md),
+    r2("Département :", val(params$departement)),
+    r2("Master de :", val(params$master)),
+    r2("Thème du mémoire :", val(params$theme_memoire, 60)),
+    r2("Lieu de stage :", val(params$lieu_stage)),
+    "\n",
+
+    "| Désignation | Note obtenue | Barème |\n",
+    "|:------------------------------------------------|-----------:|-------:|\n",
+    "| 1. Note de stage (note du maître de stage) | ", fmt(params$note_stage), " | /20 |\n",
+    "| 2. Note de la soutenance (note des membres du jury) | ", fmt(params$note_soutenance), " | /40 |\n",
+    "| **Total stage + soutenance (TSS)** | **", fmt(TSS), "** | **/60** |\n",
+    "| ***Moyenne (stage + soutenance) (MSS)*** | ***", fmt(MSS), "*** | ***/20*** |\n",
+    "| **RÉCAPITULATIF** | | |\n",
+    "| Moyenne S1 Master 1 (MS1) | ", fmt(params$moyenne_s1), " | /20 |\n",
+    "| Moyenne S2 Master 1 (MS2) | ", fmt(params$moyenne_s2), " | /20 |\n",
+    "| Moyenne S3 Master 2 (MS3) | ", fmt(params$moyenne_s3), " | /20 |\n",
+    "| Moyenne théorique (MT) : (MS1 + MS2 + MS3) | ", fmt(MT), " | /60 |\n",
+    "| ***MOYENNE DÉLIBÉRATIVE : (MT + MSS) / 4*** | ***", fmt(MD), "*** | ***/20*** |\n",
+    "| ***MENTION*** | ***", mention_auto, "*** | |\n\n",
+
+    "**Membres du jury** — **Date de la soutenance :** ", val(params$date_soutenance, 20), "\n\n",
+    "| Fonction | Nom et prénom(s) |\n|:-----------------------------|:--------------------------------------------------|\n",
+    r2("Président :", val(params$president)),
+    r2("Superviseur :", val(params$superviseur)),
+    r2("Co-encadrant :", val(params$co_encadrant)),
+    r2("Examinateur / Instructeur :", val(params$examinateur)),
+    sep = "")
+
+  if (isTRUE(params$afficher_signatures)) {
+    cat("\n",
+        "| Signature du président | Signature du superviseur | Signature de l'étudiant |\n",
+        "|:---:|:---:|:---:|\n",
+        "| &nbsp; | &nbsp; | &nbsp; |\n",
+        "| &nbsp; | &nbsp; | &nbsp; |\n\n", sep = "")
+  }
+}
+```
