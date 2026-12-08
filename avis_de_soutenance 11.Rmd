@@ -1,0 +1,212 @@
+---
+lang: fr
+fontsize: 11pt
+geometry: a4paper,margin=1.8cm
+
+output:
+  word_document:
+    toc: false
+    number_sections: false
+    md_extensions: -smart
+  html_document:
+    toc: false
+    md_extensions: -smart
+  pdf_document:
+    toc: false
+    number_sections: false
+    latex_engine: xelatex
+    extra_dependencies: ["array", "tabularx", "colortbl", "graphicx"]
+
+params:
+  annee_universitaire: "2026-2027"
+  numero_ordre: ""
+
+  # --- Informations de l'avis (laisser vide = pointillés à remplir à la main) ---
+  master_de: ""
+  option: ""
+  theme: ""
+  lieu: ""
+  date_soutenance: ""
+  auteur: ""
+
+  logo_upgc: "images/logo_upgc.png"
+  logo_ufr: "images/logo_droite.png"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE, warning = FALSE, message = FALSE)
+
+# ==================================
+# 1. OUTILS DE MISE EN FORME
+# ==================================
+vide <- function(x) is.null(x) || length(x) == 0 || is.na(x) || !nzchar(trimws(x))
+
+# Word / HTML : champ vide -> pointillés
+val <- function(x, n = 45) if (vide(x)) strrep(".", n) else x
+pts <- function(n) strrep(".", n)
+
+# PDF : échappement LaTeX + valeur suivie de pointillés qui remplissent la ligne
+tex_esc <- function(x) gsub("([&%$#_{}])", "\\\\\\1", x)
+tf <- function(x) if (vide(x)) "\\dotfill" else paste0(tex_esc(x), "\\,\\dotfill")
+tex_nombre <- function(x, n = 20) if (vide(x)) strrep(".", n) else tex_esc(x)
+
+# ==================================
+# 2. LOGOS (ne bloquent jamais la compilation)
+# ==================================
+type_image <- function(f) {
+  b <- readBin(f, "raw", 8)
+  if (length(b) >= 4 && identical(b[1:4], as.raw(c(0x89, 0x50, 0x4E, 0x47)))) return("png")
+  if (length(b) >= 3 && identical(b[1:3], as.raw(c(0xFF, 0xD8, 0xFF))))       return("jpg")
+  if (length(b) >= 4 && identical(b[1:4], as.raw(c(0x25, 0x50, 0x44, 0x46)))) return("pdf")
+  "inconnu"
+}
+
+logo_valide <- function(f) {
+  if (!file.exists(f)) {
+    write(paste0("ATTENTION : logo introuvable : ", f, " (logo omis)"), stderr())
+    return(NULL)
+  }
+  if (type_image(f) != "inconnu") return(f)
+  sortie <- sub("\\.[^.]*$", "_converti.png", f)
+  ok <- requireNamespace("magick", quietly = TRUE) &&
+    !inherits(try(magick::image_write(magick::image_read(f), path = sortie, format = "png"),
+                  silent = TRUE), "try-error")
+  if (ok) return(sortie)
+  write(paste0("ATTENTION : '", f, "' n'est pas une vraie image PNG/JPG (logo omis). ",
+               "Réenregistrez-la en PNG ou installez 'magick'."), stderr())
+  NULL
+}
+logo1 <- logo_valide(params$logo_upgc)
+logo2 <- logo_valide(params$logo_ufr)
+
+img_tex <- function(f, h = "2cm") {
+  if (is.null(f)) "\\rule{0pt}{2cm}\\par\n" else paste0("\\includegraphics[height=", h, "]{", f, "}\\par\n")
+}
+img_md <- function(f) if (is.null(f)) "" else paste0("![](", f, "){height=1.8cm}")
+
+# ==================================
+# 3. FORMAT DE SORTIE
+# ==================================
+is_pdf  <- knitr::is_latex_output()
+is_docx <- !is_pdf && identical(knitr::pandoc_to(), "docx")
+
+# ==================================
+# 4. CORPS DE L'AVIS pour Word et HTML (Markdown)
+# ==================================
+champ_md <- function(lib, x, n) paste0("**[", lib, "]{.underline} :** ", val(x, n), "\n\n&nbsp;\n\n")
+
+corps_md <- function() {
+  intro <- "**Le public est cordialement invité à la soutenance de Mémoire de MASTER de** "
+  if (vide(params$master_de) && vide(params$option)) {
+    # Formulaire vierge : 3 lignes de pointillés comme sur l'avis papier
+    haut <- paste0(intro, pts(40), "\\\n", pts(50), " **[Option:]{.underline}** ", pts(50), "\\\n", pts(120), "\n\n")
+  } else {
+    haut <- paste0(intro, val(params$master_de, 60), "\n\n",
+                   "**[Option:]{.underline}** ", val(params$option, 80), "\n\n")
+  }
+  if (vide(params$theme)) {
+    th <- paste0("**[THEME]{.underline} :** ", pts(100), "\\\n",
+                 paste(rep(pts(120), 4), collapse = "\\\n"), "\n\n")
+  } else {
+    th <- paste0("**[THEME]{.underline} :** ", params$theme, "\\\n",
+                 paste(rep(pts(120), 2), collapse = "\\\n"), "\n\n")
+  }
+  paste0(haut, "&nbsp;\n\n", th, "&nbsp;\n\n",
+         champ_md("LIEU", params$lieu, 105),
+         champ_md("DATE", params$date_soutenance, 105),
+         champ_md("AUTEUR(E)", params$auteur, 95))
+}
+```
+
+```{r avis, results='asis'}
+if (is_pdf) {
+
+  # =====================================================
+  # PDF : LaTeX natif, 1 page A4
+  # =====================================================
+  L <- function(...) cat(..., sep = "")
+  espace <- 0.45   # espace (cm) entre les lignes de pointillés
+
+  # ---- Entête (identique à la fiche / au rapport de délibération) ----
+  L("\\pagestyle{empty}\\setlength{\\parindent}{0pt}\\setlength{\\parskip}{0pt}\n",
+    "\\renewcommand{\\arraystretch}{1.35}\n",
+    "\\noindent\n",
+    "\\begin{minipage}[t]{0.47\\textwidth}\\centering\n",
+    "{\\scriptsize\\bfseries MINISTÈRE DE L'ENSEIGNEMENT SUPÉRIEUR\\\\ET DE LA RECHERCHE SCIENTIFIQUE\\par}\n",
+    "\\vspace{0.2cm}\n",
+    img_tex(logo1),
+    "\\vspace{0.1cm}\n",
+    "{\\scriptsize\\bfseries UNIVERSITÉ PELEFORO GON COULIBALY\\\\BP 1328 Korhogo\\par}\n",
+    "\\end{minipage}\\hfill\n",
+    "\\begin{minipage}[t]{0.47\\textwidth}\\centering\n",
+    "{\\scriptsize\\bfseries UNITÉ DE FORMATION ET DE RECHERCHE\\\\DES SCIENCES BIOLOGIQUES\\par}\n",
+    "\\vspace{0.2cm}\n",
+    img_tex(logo2),
+    "\\end{minipage}\n\n",
+    "\\vspace{0.4cm}\n",
+    "\\noindent\\textbf{N° d'ordre :} ", tex_nombre(params$numero_ordre),
+    " \\hfill \\textbf{Année universitaire :} ", tex_esc(params$annee_universitaire), "\n\n")
+
+  # ---- Titre ----
+  L("\\vspace{1.4cm}\n",
+    "\\begin{center}\n",
+    "{\\fontsize{30}{36}\\selectfont\\bfseries\\itshape AVIS DE SOUTENANCE\\par}\n",
+    "\\end{center}\n",
+    "\\vspace{1.2cm}\n\n")
+
+  # ---- Invitation, Master, Option ----
+  intro <- "\\noindent\\textbf{Le public est cordialement invité à la soutenance de Mémoire de MASTER de}"
+  if (vide(params$master_de) && vide(params$option)) {
+    L(intro, "\\ \\dotfill\\par\\vspace{", espace, "cm}\n",
+      "\\noindent\\dotfill\\ \\textbf{\\underline{Option:}}\\ \\dotfill\\par\\vspace{", espace, "cm}\n",
+      "\\noindent\\dotfill\\par\n")
+  } else {
+    L(intro, "\\ ", tf(params$master_de), "\\par\\vspace{", espace, "cm}\n",
+      "\\noindent\\textbf{\\underline{Option:}}\\ ", tf(params$option), "\\par\n")
+  }
+  L("\n\\vspace{1.1cm}\n\n")
+
+  # ---- Thème (5 lignes) ----
+  L("\\noindent\\textbf{\\underline{THEME}}\\textbf{ :}\\ ", tf(params$theme), "\\par\\vspace{", espace, "cm}\n")
+  for (i in seq_len(if (vide(params$theme)) 4 else 2)) {
+    L("\\noindent\\dotfill\\par\\vspace{", espace, "cm}\n")
+  }
+  L("\n\\vspace{1cm}\n\n")
+
+  # ---- Lieu, date, auteur ----
+  L("\\noindent\\textbf{\\underline{LIEU}}\\textbf{ :}\\ ", tf(params$lieu), "\\par\n\n\\vspace{1.1cm}\n\n",
+    "\\noindent\\textbf{\\underline{DATE}}\\textbf{ :}\\ ", tf(params$date_soutenance), "\\par\n\n\\vspace{1.1cm}\n\n",
+    "\\noindent\\textbf{\\underline{AUTEUR(E)}}\\textbf{ :}\\ ", tf(params$auteur), "\\par\n\n")
+
+} else {
+
+  # =====================================================
+  # WORD et HTML : même entête (tableau Markdown)
+  # =====================================================
+  cat(
+    "| **MINISTÈRE DE L'ENSEIGNEMENT SUPÉRIEUR ET DE LA RECHERCHE SCIENTIFIQUE** | **UNITÉ DE FORMATION ET DE RECHERCHE DES SCIENCES BIOLOGIQUES** |\n",
+    "|:---:|:---:|\n",
+    "| ", img_md(logo1), " | ", img_md(logo2), " |\n",
+    "| **UNIVERSITÉ PELEFORO GON COULIBALY — BP 1328 Korhogo** | |\n\n",
+    "**N° d'ordre :** ", val(params$numero_ordre, 20),
+    "     —     **Année universitaire :** ", params$annee_universitaire, "\n\n",
+    "&nbsp;\n\n&nbsp;\n\n", sep = "")
+
+  # ---- Titre ----
+  if (is_docx) {
+    # Word : paragraphe centré, Times New Roman, gras italique, 32 pt
+    cat("\n```{=openxml}\n",
+        '<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:rPr>',
+        '<w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/>',
+        '<w:b/><w:i/><w:sz w:val="64"/></w:rPr><w:t>AVIS DE SOUTENANCE</w:t></w:r></w:p>',
+        "\n```\n\n", sep = "")
+  } else {
+    cat('<h1 style="text-align:center;font-family:\'Times New Roman\',serif;',
+        'font-style:italic;font-size:36pt;">AVIS DE SOUTENANCE</h1>\n\n', sep = "")
+  }
+  cat("&nbsp;\n\n")
+
+  # ---- Corps ----
+  cat(corps_md())
+}
+```
